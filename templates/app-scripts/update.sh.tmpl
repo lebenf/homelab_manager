@@ -15,9 +15,10 @@ fi
 # Pull and update the app
 "$ENGINE" compose -f "$COMPOSE_FILE" pull
 
-# podman-compose doesn't reliably replace containers with a fixed
-# container_name on rebuild, so stop/remove them explicitly first.
-"$ENGINE" compose -f "$COMPOSE_FILE" stop
-"$ENGINE" compose -f "$COMPOSE_FILE" rm -f
+# "down" (not "stop"): podman-compose doesn't reliably replace containers
+# with a fixed container_name on rebuild otherwise ("rm" isn't a valid
+# podman-compose subcommand). "down" without -v leaves named volumes and
+# the external network untouched.
+"$ENGINE" compose -f "$COMPOSE_FILE" down
 
 "$ENGINE" compose -f "$COMPOSE_FILE" up -d --build

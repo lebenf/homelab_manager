@@ -40,7 +40,7 @@ if [[ ! -d "$APP_DIR" ]]; then
     exit 1
 fi
 
-COMPOSE_FILE="$APP_DIR/docker-compose.yml"
+COMPOSE_FILE="$(cd "$APP_DIR" && pwd)/docker-compose.yml"
 
 # An app opts out of generic restore by labeling its compose file with
 # homelab.restore=false (same convention as homelab.backup=false) - used
@@ -120,7 +120,10 @@ if [[ "$ASSUME_YES" -ne 1 ]]; then
 fi
 
 echo "Stop dell'app..."
-"$ENGINE" compose -f "$COMPOSE_FILE" stop
+# "down" (not "stop"): podman-compose doesn't reliably replace containers
+# with a fixed container_name on the later "up -d" otherwise. "down"
+# without -v leaves named volumes and the external network untouched.
+"$ENGINE" compose -f "$COMPOSE_FILE" down
 
 echo "Ripristino file applicazione..."
 restic restore "$SNAPSHOT_ID:/apps/$APP_NAME" --target "$APP_DIR" --delete
