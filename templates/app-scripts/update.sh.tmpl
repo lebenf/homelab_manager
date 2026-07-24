@@ -14,4 +14,10 @@ fi
 
 # Pull and update the app
 "$ENGINE" compose -f "$COMPOSE_FILE" pull
+
+# podman-compose doesn't reliably replace containers with a fixed
+# container_name on rebuild, so stop/remove them explicitly first.
+"$ENGINE" compose -f "$COMPOSE_FILE" stop
+"$ENGINE" compose -f "$COMPOSE_FILE" rm -f
+
 "$ENGINE" compose -f "$COMPOSE_FILE" up -d --build
