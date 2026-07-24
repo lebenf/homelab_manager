@@ -93,7 +93,7 @@ fi
 echo "Snapshot infra: $INFRA_ID"
 
 mkdir -p "$TARGET_DIR"
-echo "Ripristino infra/, STATE.md, CLAUDE.md, .gitignore..."
+echo "Ripristino infra/, STATE.md, HISTORY.md, CLAUDE.md, .gitignore..."
 restic restore "$INFRA_ID:/" --target "$TARGET_DIR"
 chmod +x "$TARGET_DIR"/infra/scripts/* "$TARGET_DIR"/infra/templates/app-scripts/* 2>/dev/null || true
 

@@ -6,8 +6,9 @@ This file is copied verbatim from the tool repository into every instance reposi
 - Never invent credentials; generate them only through the dedicated scripts, or ask the user.
 - Every publicly exposed service needs standard Traefik labels (router, entrypoint `websecure`, certresolver `le-prod`) and no directly published host ports unless strictly required.
 - Every new service joins the existing `homelab_net` network; never create a new network without an explicit reason documented in `STATE.md`.
-- After any structural change, propose an updated diff of `STATE.md` in the same change.
+- `STATE.md` holds only the current state of the server/apps (facts as they are now); `HISTORY.md` holds the dated narrative (migrations, bugs found/fixed, decisions and why) — never write history into `STATE.md`, and keep `STATE.md` entries free of dates/past-tense storytelling.
+- After any structural change, propose an updated diff of `STATE.md`, and of `HISTORY.md` when the change is worth a dated record (a bug fixed, a migration, a non-obvious decision), in the same change.
 - Compose files must stay compatible with both `docker compose` and `podman compose`/`podman-compose`; flag explicitly any requested feature that isn't portable.
 - Every new app gets the full set of lifecycle scripts, copied and adapted from `infra/templates/app-scripts/` — never rewritten from scratch.
 - Never run `up -d` or apply changes automatically without explicit user confirmation on the generated diff.
-- Never place secrets in `STATE.md`, `CLAUDE.md`, or any committed compose/`*.env.example` file.
+- Never place secrets in `STATE.md`, `HISTORY.md`, `CLAUDE.md`, or any committed compose/`*.env.example` file.

@@ -107,7 +107,7 @@ done
 if [[ -z "$APP_NAME" ]]; then
     echo "Backing up infra..."
     run_restic_backup --tag infra --exclude infra/backup-staging \
-        infra STATE.md CLAUDE.md .gitignore
+        infra STATE.md HISTORY.md CLAUDE.md .gitignore
 fi
 
 echo "Backup completed"

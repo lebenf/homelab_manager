@@ -15,18 +15,24 @@ fail() {
   || fail "install.sh (first run) exited non-zero"
 
 test -f "$TMP_DIR/STATE.md" || fail "STATE.md missing"
+test -f "$TMP_DIR/HISTORY.md" || fail "HISTORY.md missing"
 test -f "$TMP_DIR/CLAUDE.md" || fail "CLAUDE.md missing"
 test -f "$TMP_DIR/infra/core-compose.yml" || fail "infra/core-compose.yml missing"
 test -f "$TMP_DIR/infra/traefik/traefik.yml" || fail "infra/traefik/traefik.yml missing"
 test -f "$TMP_DIR/infra/.env" || fail "infra/.env missing"
 
-if grep -rl '__' "$TMP_DIR" >/dev/null 2>&1; then
-  if grep -rl '__' "$TMP_DIR" | grep -v -E '(app-scripts/.*\.tmpl$|\.env\.example$)' >/dev/null 2>&1; then
+# Matches real template tokens (__UPPER_CASE__, e.g. __SERVER_NAME__) without
+# tripping on unrelated double-underscores in generated code, e.g. bash
+# ${var}__${var} separators or Python's __main__.
+PLACEHOLDER_RE='__[A-Z][A-Z0-9_]*__'
+if grep -rlE "$PLACEHOLDER_RE" "$TMP_DIR" >/dev/null 2>&1; then
+  if grep -rlE "$PLACEHOLDER_RE" "$TMP_DIR" | grep -v -E '(app-scripts/.*\.tmpl$|\.env\.example$)' >/dev/null 2>&1; then
     fail "leftover __TOKEN__ placeholder found outside app-scripts templates / .env.example"
   fi
 fi
 
 cp "$TMP_DIR/STATE.md" "$TMP_DIR/../STATE.md.before.$$"
+cp "$TMP_DIR/HISTORY.md" "$TMP_DIR/../HISTORY.md.before.$$"
 
 "$INSTALL_SH" --target-dir "$TMP_DIR" --runtime podman --update-core --non-interactive \
   || fail "install.sh (--update-core) exited non-zero"
@@ -34,7 +40,10 @@ cp "$TMP_DIR/STATE.md" "$TMP_DIR/../STATE.md.before.$$"
 test -f "$TMP_DIR/STATE.md" || fail "STATE.md missing after --update-core"
 diff -q "$TMP_DIR/../STATE.md.before.$$" "$TMP_DIR/STATE.md" >/dev/null \
   || fail "STATE.md changed by --update-core"
+test -f "$TMP_DIR/HISTORY.md" || fail "HISTORY.md missing after --update-core"
+diff -q "$TMP_DIR/../HISTORY.md.before.$$" "$TMP_DIR/HISTORY.md" >/dev/null \
+  || fail "HISTORY.md changed by --update-core"
 
-rm -f "$TMP_DIR/../STATE.md.before.$$"
+rm -f "$TMP_DIR/../STATE.md.before.$$" "$TMP_DIR/../HISTORY.md.before.$$"
 rm -rf "$TMP_DIR"
 exit 0

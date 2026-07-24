@@ -158,7 +158,7 @@ cp "$TOOL_REPO_DIR/templates/app-scripts/"* "$TARGET_DIR/infra/templates/app-scr
 chmod +x "$TARGET_DIR/infra/scripts"/*
 chmod +x "$TARGET_DIR/infra/templates/app-scripts"/*
 
-# If update-core, exit here (STATE.md, infra/core-compose.yml, infra/traefik/traefik.yml, infra/.env and apps/ must be left untouched)
+# If update-core, exit here (STATE.md, HISTORY.md, infra/core-compose.yml, infra/traefik/traefik.yml, infra/.env and apps/ must be left untouched)
 if [ "$UPDATE_CORE" = "1" ]; then
   echo "Updated core files in $TARGET_DIR"
   exit 0
@@ -187,6 +187,9 @@ sed -e "s|__SERVER_NAME__|$SERVER_NAME|g" \
     -e "s|__BACKUP_DESTINATION__|$BACKUP_DEST|g" \
     -e "s|__CONTAINER_ENGINE__|$RUNTIME|g" \
     "$TOOL_REPO_DIR/templates/STATE.md.tmpl" > "$TARGET_DIR/STATE.md"
+
+# Render HISTORY.md (no placeholders to substitute, just a copy)
+cp "$TOOL_REPO_DIR/templates/HISTORY.md.tmpl" "$TARGET_DIR/HISTORY.md"
 
 # Copy env.tmpl as .env.example
 cp "$TOOL_REPO_DIR/templates/env.tmpl" "$TARGET_DIR/infra/.env.example"
