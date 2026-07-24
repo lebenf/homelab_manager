@@ -57,7 +57,7 @@ for app_dir in "${APP_DIRS[@]}"; do
 
     # Run restic backup
     echo "Backing up $app_name..."
-    restic backup "$app_dir" infra/backup-staging
+    restic backup --tag "app:${app_name}" "$app_dir" infra/backup-staging
 done
 
 echo "Backup completed"
