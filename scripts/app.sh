@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
-  echo "Usage: $0 <app-name> <install|update|backup-now|remove|start|stop|restart|status|logs> [extra args...]" >&2
+  echo "Usage: $0 <app-name> <install|update|backup-now|backup-info|restore|remove|start|stop|restart|status|logs> [extra args...]" >&2
 }
 
 if [[ $# -lt 2 ]]; then

@@ -65,8 +65,10 @@ server's `STATE.md`, `infra/core-compose.yml`, `infra/traefik/traefik.yml`,
 Work from inside the instance repo, not this tool repo. Follow that
 instance's own `CLAUDE.md` (copied verbatim from here) and use
 `infra/scripts/app.sh <app-name> <action>` to run the lifecycle scripts
-(`install`, `update`, `backup-now`, `remove`, `start`, `stop`, `restart`,
-`status`, `logs`) once an app has been added.
+(`install`, `update`, `backup-now`, `backup-info`, `restore`, `remove`,
+`start`, `stop`, `restart`, `status`, `logs`) once an app has been added.
+`restore` forwards extra args (e.g. `--snapshot <id>`, `--yes`) to
+`infra/scripts/restore.sh`.
 
 ## Validating this tool repo
 
