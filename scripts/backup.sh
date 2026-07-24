@@ -55,6 +55,30 @@ for app_dir in "${APP_DIRS[@]}"; do
         "$ENGINE" exec postgres pg_dump -U postgres "$app_name" > "infra/backup-staging/${app_name}.sql"
     fi
 
+    # Back up named volumes (bind mounts are already covered by the restic
+    # backup of $app_dir; named volumes live outside it and need an
+    # explicit tar of their mountpoint). Volumes labeled
+    # homelab.backup-volume=false are skipped entirely (e.g. scratch/
+    # rebuildable caches); homelab.backup-exclude=<path[,path...]> skips
+    # specific rebuildable subpaths within an otherwise-backed-up volume.
+    while IFS=$'\t' read -r vol_name exclude_paths; do
+        [[ -z "$vol_name" ]] && continue
+        real_vol="${app_name}_${vol_name}"
+        if ! "$ENGINE" volume exists "$real_vol" 2>/dev/null; then
+            continue
+        fi
+        echo "Backing up volume $real_vol..."
+        mountpoint=$("$ENGINE" volume inspect "$real_vol" --format '{{.Mountpoint}}')
+        tar_args=()
+        if [[ -n "$exclude_paths" ]]; then
+            IFS=',' read -ra ex_list <<< "$exclude_paths"
+            for ex in "${ex_list[@]}"; do
+                tar_args+=(--exclude="$ex")
+            done
+        fi
+        tar -czf "infra/backup-staging/${app_name}__${vol_name}.tar.gz" "${tar_args[@]}" -C "$mountpoint" .
+    done < <(python3 "$SCRIPT_DIR/list-backup-volumes.py" "$compose_file")
+
     # Run restic backup
     echo "Backing up $app_name..."
     restic backup --tag "app:${app_name}" "$app_dir" infra/backup-staging
