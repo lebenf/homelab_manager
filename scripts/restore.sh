@@ -131,6 +131,24 @@ restic restore "$SNAPSHOT_ID:/apps/$APP_NAME" --target "$APP_DIR" --delete
 if [[ "$HAS_DB" -eq 1 ]]; then
     echo "Ripristino dump database..."
     restic restore "$SNAPSHOT_ID:/infra/backup-staging" --target infra/backup-staging --include "${APP_NAME}.sql"
+
+    # The DB role may not exist yet (fresh Postgres - e.g. disaster recovery
+    # on a new machine): (re)create it from the password in the
+    # just-restored .env, so it matches what the app expects to connect
+    # with. No-op on a normal same-machine restore, where the role already
+    # exists.
+    DB_PASSWORD=$(python3 -c '
+import re, sys
+app_name = sys.argv[2]
+with open(sys.argv[1]) as f:
+    content = f.read()
+m = re.search(rf"DATABASE_URL=postgresql://{re.escape(app_name)}:([^@]+)@", content)
+if not m:
+    sys.exit(1)
+print(m.group(1))
+' "$APP_DIR/.env" "$APP_NAME")
+    "$ENGINE" exec -i postgres psql -U postgres -c "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${APP_NAME}') THEN CREATE ROLE ${APP_NAME} WITH LOGIN PASSWORD '${DB_PASSWORD}'; END IF; END \$\$;"
+
     echo "Drop/ricreazione database $APP_NAME..."
     "$ENGINE" exec -i postgres psql -U postgres -c "DROP DATABASE IF EXISTS ${APP_NAME};"
     "$ENGINE" exec -i postgres psql -U postgres -c "CREATE DATABASE ${APP_NAME} OWNER ${APP_NAME};"
@@ -158,7 +176,11 @@ if [[ -x "$APP_DIR/scripts/post-restore.sh" ]]; then
 fi
 
 echo "Riavvio dell'app..."
-"$ENGINE" compose -f "$COMPOSE_FILE" up -d
+# pull + --build: su una macchina nuova l'immagine non è mai stata
+# scaricata/costruita; su un restore normale sono no-op innocui perché
+# l'immagine è già presente in locale.
+"$ENGINE" compose -f "$COMPOSE_FILE" pull
+"$ENGINE" compose -f "$COMPOSE_FILE" up -d --build
 
 echo
 echo "Restore completato (snapshot $SNAPSHOT_ID)."

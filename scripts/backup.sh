@@ -38,6 +38,23 @@ fi
 # Ensure backup-staging directory exists
 mkdir -p infra/backup-staging
 
+# restic exits 3 when some source files couldn't be read (e.g. permission
+# issues on a bind mount) but still writes a snapshot with everything else -
+# that shouldn't abort the whole run under set -e. Any other nonzero exit
+# is a real failure and still aborts.
+run_restic_backup() {
+    local rc=0
+    set +e
+    restic backup "$@"
+    rc=$?
+    set -e
+    if [[ $rc -eq 3 ]]; then
+        echo "Warning: alcuni file non erano leggibili, snapshot comunque salvato" >&2
+    elif [[ $rc -ne 0 ]]; then
+        exit "$rc"
+    fi
+}
+
 # Process each app
 for app_dir in "${APP_DIRS[@]}"; do
     app_name=$(basename "$app_dir")
@@ -81,7 +98,16 @@ for app_dir in "${APP_DIRS[@]}"; do
 
     # Run restic backup
     echo "Backing up $app_name..."
-    restic backup --tag "app:${app_name}" "$app_dir" infra/backup-staging
+    run_restic_backup --tag "app:${app_name}" "$app_dir" infra/backup-staging
 done
+
+# Back up everything needed to rebuild this server from scratch (core
+# compose/traefik config, shared scripts, secrets in infra/.env, TLS certs)
+# in one shot - only when running a full backup, not a single --app one.
+if [[ -z "$APP_NAME" ]]; then
+    echo "Backing up infra..."
+    run_restic_backup --tag infra --exclude infra/backup-staging \
+        infra STATE.md CLAUDE.md .gitignore
+fi
 
 echo "Backup completed"

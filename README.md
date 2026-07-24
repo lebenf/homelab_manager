@@ -70,6 +70,30 @@ instance's own `CLAUDE.md` (copied verbatim from here) and use
 `restore` forwards extra args (e.g. `--snapshot <id>`, `--yes`) to
 `infra/scripts/restore.sh`.
 
+## Disaster recovery: `restore-all.sh`
+
+Rebuilds an entire instance repo from scratch on a new machine, using only
+the restic repository as input — no instance repo needs to exist yet on
+that machine. Run from this tool repo, same category as `install.sh`:
+
+```
+RESTIC_REPOSITORY=<repo> RESTIC_PASSWORD=<password> \
+  ./restore-all.sh --target-dir <path> [--engine podman|docker] [--yes]
+```
+
+Prerequisites this script does **not** automate: the container runtime
+already installed, and any NFS/external mounts an app depends on already
+mounted at the same paths as before.
+
+It restores the latest `infra`-tagged snapshot (core compose/Traefik
+config, shared scripts, `infra/.env` secrets, TLS certs, `STATE.md`,
+`CLAUDE.md`) into `--target-dir`, brings up the core stack, then
+restores every app found via `app:*` tags in the restic repository by
+calling that instance's own `infra/scripts/restore.sh --app <name>
+--yes`. A single app failing (including one that opts out via
+`homelab.restore=false`) doesn't stop the others — see the printed
+summary at the end for what needs manual follow-up.
+
 ## Validating this tool repo
 
 ```
