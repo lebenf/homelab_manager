@@ -17,8 +17,14 @@ BACKUP_STATUS="$5"
 ROW="| ${APP_NAME} | ${PATH_VAL} | ${DOMAIN} | ${DB_STATUS} | ${BACKUP_STATUS} |"
 
 if [[ -f "$STATE_FILE" ]]; then
-  if grep -q "^| ${APP_NAME} |" "$STATE_FILE"; then
-    sed -i "s|^| ${APP_NAME} |.*|${APP_NAME} | ${PATH_VAL} | ${DOMAIN} | ${DB_STATUS} | ${BACKUP_STATUS} |" "$STATE_FILE"
+  if grep -qF "| ${APP_NAME} |" "$STATE_FILE"; then
+    # Replace the existing row. awk, not sed: the row itself is full of "|",
+    # which sed would read as its delimiter.
+    TMP="$(mktemp)"
+    awk -v prefix="| ${APP_NAME} |" -v row="$ROW" \
+      'index($0, prefix) == 1 { print row; next } { print }' "$STATE_FILE" > "$TMP"
+    cat "$TMP" > "$STATE_FILE"
+    rm -f "$TMP"
   else
     sed -i "/<!-- APPS_TABLE_ROWS -->/a\\${ROW}" "$STATE_FILE"
   fi
