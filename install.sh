@@ -12,6 +12,8 @@ BASE_DOMAIN=""
 ACME_EMAIL=""
 SERVER_NAME=""
 BACKUP_DEST=""
+DEPLOY_MODE="compose"
+NETWORK_NAME="homelab_net"
 
 # Parse arguments
 while [ $# -gt 0 ]; do
@@ -48,6 +50,14 @@ while [ $# -gt 0 ]; do
       BACKUP_DEST="$2"
       shift 2
       ;;
+    --mode)
+      DEPLOY_MODE="$2"
+      shift 2
+      ;;
+    --network)
+      NETWORK_NAME="$2"
+      shift 2
+      ;;
     *)
       echo "Unknown option: $1" >&2
       exit 1
@@ -59,6 +69,25 @@ done
 check_prerequisites() {
   if [ -z "$RUNTIME" ]; then
     echo "Missing --runtime (podman|docker)" >&2
+    exit 1
+  fi
+
+  case "$DEPLOY_MODE" in
+    compose) ;;
+    quadlet)
+      if [ "$RUNTIME" != "podman" ]; then
+        echo "--mode quadlet needs --runtime podman" >&2
+        exit 1
+      fi
+      ;;
+    *)
+      echo "Invalid --mode '$DEPLOY_MODE' (compose|quadlet)" >&2
+      exit 1
+      ;;
+  esac
+
+  if ! [[ "$NETWORK_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
+    echo "Invalid --network '$NETWORK_NAME'" >&2
     exit 1
   fi
 
@@ -87,9 +116,12 @@ check_ports() {
   done
 }
 
-# Run checks
+# Run checks (an existing instance already owns its ports)
 check_prerequisites
-check_ports
+# HOMELAB_SKIP_PORT_CHECK=1 is for the e2e tests, which never start anything.
+if [ "$UPDATE_CORE" = "0" ] && [ "${HOMELAB_SKIP_PORT_CHECK:-0}" != "1" ]; then
+  check_ports
+fi
 
 # Interactive configuration helper
 ask() {
@@ -158,7 +190,7 @@ cp "$TOOL_REPO_DIR/templates/app-scripts/"* "$TARGET_DIR/infra/templates/app-scr
 chmod +x "$TARGET_DIR/infra/scripts"/*
 chmod +x "$TARGET_DIR/infra/templates/app-scripts"/*
 
-# If update-core, exit here (STATE.md, HISTORY.md, infra/core-compose.yml, infra/traefik/traefik.yml, infra/.env and apps/ must be left untouched)
+# If update-core, exit here (STATE.md, HISTORY.md, infra/core-compose.yml, infra/quadlet/, infra/env/, infra/traefik/traefik.yml, infra/.env and apps/ must be left untouched)
 if [ "$UPDATE_CORE" = "1" ]; then
   echo "Updated core files in $TARGET_DIR"
   exit 0
@@ -171,14 +203,46 @@ else
   SOCKET_PATH="/var/run/docker.sock"
 fi
 
-# Render templates with sed
-sed -e "s|__CONTAINER_SOCKET__|$SOCKET_PATH|g" "$TOOL_REPO_DIR/templates/core-compose.yml.tmpl" > "$TARGET_DIR/infra/core-compose.yml"
-sed -e "s|__ACME_EMAIL__|$ACME_EMAIL|g" "$TOOL_REPO_DIR/templates/traefik.yml.tmpl" > "$TARGET_DIR/infra/traefik/traefik.yml"
+# Absolute path of the instance repo, written into the Quadlet files (they
+# have no notion of a working directory)
+INSTANCE_DIR="$(cd "$TARGET_DIR" && pwd)"
+
+render() {
+  sed -e "s|__CONTAINER_SOCKET__|$SOCKET_PATH|g" \
+      -e "s|__NETWORK_NAME__|$NETWORK_NAME|g" \
+      -e "s|__INSTANCE_DIR__|$INSTANCE_DIR|g" \
+      -e "s|__ACME_EMAIL__|$ACME_EMAIL|g" \
+      "$1" > "$2"
+}
 
 # Generate random password for Postgres
 POSTGRES_ROOT_PASSWORD="$(openssl rand -hex 16)"
+
+if [ "$DEPLOY_MODE" = "quadlet" ]; then
+  mkdir -p "$TARGET_DIR/infra/quadlet" "$TARGET_DIR/infra/env"
+  render "$TOOL_REPO_DIR/templates/quadlet/network.network.tmpl" \
+    "$TARGET_DIR/infra/quadlet/$NETWORK_NAME.network"
+  for tmpl in "$TOOL_REPO_DIR"/templates/quadlet/*.tmpl; do
+    name="$(basename "$tmpl" .tmpl)"
+    [ "$name" = "network.network" ] && continue
+    render "$tmpl" "$TARGET_DIR/infra/quadlet/$name"
+  done
+  # Postgres reads its password from an env file, never from a unit file
+  (umask 077 && echo "POSTGRES_PASSWORD=$POSTGRES_ROOT_PASSWORD" > "$TARGET_DIR/infra/env/postgres.env")
+  CORE_DEFINITION='`infra/quadlet/`'
+  APP_NETWORK_RULE="Ogni container di un'applicazione la usa con \`Network=$NETWORK_NAME.network\`."
+  DEPLOY_MODE_NOTE='Le unità Quadlet stanno in `infra/quadlet/` e `apps/<app>/quadlet/`; `infra/scripts/quadlet-sync.sh` le copia in `~/.config/containers/systemd/`, che non si modifica a mano. I segreti stanno in file `EnvironmentFile=` non versionati.'
+else
+  render "$TOOL_REPO_DIR/templates/core-compose.yml.tmpl" "$TARGET_DIR/infra/core-compose.yml"
+  CORE_DEFINITION='`infra/core-compose.yml`'
+  APP_NETWORK_RULE="Ogni file compose di un'applicazione deve dichiararla come \`external: true\`."
+  DEPLOY_MODE_NOTE='Ogni app ha il suo `apps/<app>/docker-compose.yml`.'
+fi
+render "$TOOL_REPO_DIR/templates/traefik.yml.tmpl" "$TARGET_DIR/infra/traefik/traefik.yml"
+
 sed -e "s|__POSTGRES_ROOT_PASSWORD__|$POSTGRES_ROOT_PASSWORD|g" \
     -e "s|__CONTAINER_ENGINE__|$RUNTIME|g" \
+    -e "s|__DEPLOY_MODE__|$DEPLOY_MODE|g" \
     "$TOOL_REPO_DIR/templates/env.tmpl" > "$TARGET_DIR/infra/.env"
 
 # Render STATE.md
@@ -186,6 +250,11 @@ sed -e "s|__SERVER_NAME__|$SERVER_NAME|g" \
     -e "s|__BASE_DOMAIN__|$BASE_DOMAIN|g" \
     -e "s|__BACKUP_DESTINATION__|$BACKUP_DEST|g" \
     -e "s|__CONTAINER_ENGINE__|$RUNTIME|g" \
+    -e "s|__DEPLOY_MODE__|$DEPLOY_MODE|g" \
+    -e "s|__NETWORK_NAME__|$NETWORK_NAME|g" \
+    -e "s|__CORE_DEFINITION__|$CORE_DEFINITION|g" \
+    -e "s|__APP_NETWORK_RULE__|$APP_NETWORK_RULE|g" \
+    -e "s|__DEPLOY_MODE_NOTE__|$DEPLOY_MODE_NOTE|g" \
     "$TOOL_REPO_DIR/templates/STATE.md.tmpl" > "$TARGET_DIR/STATE.md"
 
 # Render HISTORY.md (no placeholders to substitute, just a copy)
@@ -205,10 +274,19 @@ cat > "$TARGET_DIR/.gitignore" << 'EOF'
 .env
 apps/*/.env
 infra/.env
+infra/env/
 infra/traefik/acme.json
 infra/traefik/acme-staging.json
 EOF
 
 # Print summary
 echo "Instance repository generated at $TARGET_DIR"
-echo "Next step: cd $TARGET_DIR/infra && $RUNTIME compose -f core-compose.yml up -d"
+if [ "$DEPLOY_MODE" = "quadlet" ]; then
+  echo "Next steps (Podman rootless with Quadlet):"
+  echo "  loginctl enable-linger $(id -un)"
+  echo "  systemctl --user enable --now podman.socket   # Traefik's docker provider"
+  echo "  $TARGET_DIR/infra/scripts/quadlet-sync.sh"
+  echo "  systemctl --user start postgres.service redis.service traefik.service"
+else
+  echo "Next step: cd $TARGET_DIR/infra && $RUNTIME compose -f core-compose.yml up -d"
+fi

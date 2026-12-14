@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# install.sh never starts a container here: the 80/443 check is irrelevant
+export HOMELAB_SKIP_PORT_CHECK=1
+
 TMP_DIR="$(mktemp -d)"
 INSTALL_SH="$(dirname "$0")/../install.sh"
 

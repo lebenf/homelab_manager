@@ -4,8 +4,8 @@ __SERVER_NAME__.
 
 ## Rete
 
-Network `homelab_net`, driver `bridge`, definita in `infra/core-compose.yml`.
-Ogni file compose di un'applicazione deve dichiararla come `external: true`.
+Network `__NETWORK_NAME__`, driver `bridge`, definita in __CORE_DEFINITION__.
+__APP_NETWORK_RULE__
 
 ## Reverse proxy
 
@@ -23,7 +23,8 @@ Destinazione primaria: `__BACKUP_DESTINATION__`.
 
 ## Runtime
 
-Runtime in uso: `__CONTAINER_ENGINE__`.
+Runtime in uso: `__CONTAINER_ENGINE__`, modalità `__DEPLOY_MODE__`.
+__DEPLOY_MODE_NOTE__
 
 ## App registrate
 

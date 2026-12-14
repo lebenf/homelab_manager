@@ -1,5 +1,5 @@
 networks:
-  homelab_net:
+  __NETWORK_NAME__:
     driver: bridge
 
 services:
@@ -12,7 +12,7 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
-      - homelab_net
+      - __NETWORK_NAME__
 
   redis:
     image: redis:7-alpine
@@ -21,7 +21,7 @@ services:
     volumes:
       - redis_data:/data
     networks:
-      - homelab_net
+      - __NETWORK_NAME__
 
   traefik:
     image: traefik:v3.1
@@ -36,7 +36,7 @@ services:
       - "./traefik/acme-staging.json:/acme-staging.json"
       - "__CONTAINER_SOCKET__:/var/run/docker.sock:ro"
     networks:
-      - homelab_net
+      - __NETWORK_NAME__
 
 volumes:
   postgres_data:
