@@ -24,6 +24,19 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib-runtime.sh"
 
 QUADLET_BIN="${QUADLET_BIN:-/usr/libexec/podman/quadlet}"
+
+# The diff goes to a terminal, a CI log or a transcript: never print a secret.
+# On Environment= lines, the value of any variable whose name looks like a
+# credential is replaced with ***. A changed secret still shows as a -/+ pair.
+# Secrets belong in EnvironmentFile= files outside the repo; this is only the
+# safety net for units that still carry them inline.
+SECRET_NAME_RE='[A-Za-z0-9_]*(PASSWORD|PASSWD|PASS|SECRET|TOKEN|KEY|CONN|CREDENTIAL|DSN|URI|URL)[A-Za-z0-9_]*'
+mask_secrets() {
+  sed -E -e "/^[-+ ]Environment=/I {
+    s/(\"${SECRET_NAME_RE}=)[^\"]*\"/\1***\"/Ig
+    s/(^[-+ ]Environment=|[ ])(${SECRET_NAME_RE}=)[^ \"]+/\1\2***/Ig
+  }"
+}
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/homelab_manager"
 MANIFEST="$STATE_DIR/quadlet-manifest-$(echo "$HOMELAB_ROOT" | tr '/' '_')"
 
@@ -135,7 +148,7 @@ for entry in "${TO_WRITE[@]+"${TO_WRITE[@]}"}"; do
   path="${entry#*$'\t'}"
   if [[ -e "$QUADLET_DIR/$name" ]]; then
     echo "--- changed: $name"
-    diff -u "$QUADLET_DIR/$name" "$path" --label "installed/$name" --label "repo/$name" || true
+    diff -u "$QUADLET_DIR/$name" "$path" --label "installed/$name" --label "repo/$name" | mask_secrets || true
   else
     echo "--- new: $name"
   fi

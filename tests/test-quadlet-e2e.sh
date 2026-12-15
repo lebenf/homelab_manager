@@ -117,6 +117,16 @@ echo "[Container]" > "$QUADLET_DIR/handmade.container"
 OUT="$("$SYNC" --check || true)"
 grep -q "handmade.container" <<< "$OUT" || fail "unmanaged file not reported"
 
+# The diff never prints a secret, on either side
+printf 'Environment=DB_PASSWORD=installed-secret-1\n' >> "$QUADLET_DIR/whoami.container"
+printf 'Environment="API_TOKEN=repo secret 2" MODE=dev\n' >> "$APP/quadlet/whoami.container"
+OUT="$("$SYNC" --check || true)"
+grep -q -e "installed-secret-1" -e "repo secret 2" <<< "$OUT" && fail "secret printed by --check"
+grep -q '^-Environment=DB_PASSWORD=\*\*\*$' <<< "$OUT" || fail "masked removed line missing: $OUT"
+grep -q '^+Environment="API_TOKEN=\*\*\*" MODE=dev$' <<< "$OUT" || fail "masked added line missing: $OUT"
+sed -i '$d' "$APP/quadlet/whoami.container"
+"$SYNC" --app whoami --yes >/dev/null || fail "sync after secret test failed"
+
 # A file removed from the repo goes away at the next full sync, and only it
 rm "$APP/quadlet/whoami-cache.volume"
 "$SYNC" --yes >/dev/null || fail "pruning sync failed"
