@@ -2,9 +2,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-[ -f "$SCRIPT_DIR/../../../infra/.env" ] && set -a && source "$SCRIPT_DIR/../../../infra/.env" && set +a
-ENGINE="${CONTAINER_ENGINE:-podman}"
-COMPOSE_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/docker-compose.yml"
+APP_NAME="$(basename "$(cd "$SCRIPT_DIR/.." && pwd)")"
+# shellcheck source=/dev/null
+source "$SCRIPT_DIR/../../../infra/scripts/lib-runtime.sh"
 
 # Run backup first
 if ! "$SCRIPT_DIR/backup-now.sh"; then
@@ -13,12 +13,14 @@ if ! "$SCRIPT_DIR/backup-now.sh"; then
 fi
 
 # Pull and update the app
-"$ENGINE" compose -f "$COMPOSE_FILE" pull
+app_pull "$APP_NAME"
 
-# "down" (not "stop"): podman-compose doesn't reliably replace containers
-# with a fixed container_name on rebuild otherwise ("rm" isn't a valid
-# podman-compose subcommand). "down" without -v leaves named volumes and
-# the external network untouched.
-"$ENGINE" compose -f "$COMPOSE_FILE" down
+# compose: "down" (not "stop"), because podman-compose doesn't reliably
+# replace containers with a fixed container_name on rebuild otherwise ("rm"
+# isn't a valid podman-compose subcommand). "down" without -v leaves named
+# volumes and the external network untouched.
+# quadlet: the services stop; app_up then syncs the unit files and starts
+# them again on the new image.
+app_down "$APP_NAME"
 
-"$ENGINE" compose -f "$COMPOSE_FILE" up -d --build
+app_up "$APP_NAME"

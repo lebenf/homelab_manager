@@ -2,7 +2,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-[ -f "$SCRIPT_DIR/../.env" ] && set -a && source "$SCRIPT_DIR/../.env" && set +a
+# shellcheck source=lib-runtime.sh
+source "$SCRIPT_DIR/lib-runtime.sh"
 
 APP_NAME=""
 while [[ $# -gt 0 ]]; do
@@ -18,10 +19,10 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# An app documents homelab.restore=false in its compose file when its
-# backup doesn't cover a full restore (same convention restore.sh checks).
+# An app documents homelab.restore=false in its compose or Quadlet files
+# when its backup doesn't cover a full restore (same check as restore.sh).
 restore_disabled_note() {
-    if grep -q "homelab.restore=false" "apps/$1/docker-compose.yml" 2>/dev/null; then
+    if app_has_label "$1" "homelab.restore=false"; then
         echo "(restore disabilitato, vedi STATE.md)"
     fi
 }

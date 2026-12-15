@@ -1,0 +1,16 @@
+[Unit]
+Description=Postgres (homelab core)
+
+[Container]
+Image=docker.io/library/postgres:16-alpine
+ContainerName=postgres
+Network=__NETWORK_NAME__.network
+Volume=postgres-data.volume:/var/lib/postgresql/data
+EnvironmentFile=__INSTANCE_DIR__/infra/env/postgres.env
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

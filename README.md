@@ -31,9 +31,13 @@ Run once per server to create its instance repo:
 
 ```
 ./install.sh --target-dir <path> --runtime podman|docker \
+  [--mode compose|quadlet] [--network <name>] \
   [--base-domain <domain>] [--acme-email <email>] [--server-name <name>] \
   [--backup-dest <dest>] [--non-interactive]
 ```
+
+`--mode` picks how containers are defined and run (default `compose`, see
+below); `--network` names the shared network (default `homelab_net`).
 
 Any of `--base-domain`, `--acme-email`, `--server-name`, `--backup-dest` left
 unset are prompted for interactively, unless `--non-interactive` is given —
@@ -50,13 +54,41 @@ next steps:
    `loginctl enable-linger <user>`.
 3. Start the core services: `cd <target-dir>/infra && <runtime> compose -f core-compose.yml up -d`.
 
+### Quadlet mode (`--mode quadlet`)
+
+With Podman, an instance can run every container as a `systemd --user`
+service through [Quadlet](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html)
+instead of compose: restart on failure, start at boot (with
+`loginctl enable-linger`), logs in the journal. Then:
+
+- the core stack is `infra/quadlet/` (`<network>.network`,
+  `postgres.container`, `redis.container`, `traefik.container` and their
+  volumes) instead of `infra/core-compose.yml`;
+- an app is `apps/<app>/quadlet/*.{container,volume,network,pod}` instead
+  of `apps/<app>/docker-compose.yml`;
+- secrets go in `EnvironmentFile=` files that are not committed
+  (`infra/env/postgres.env`, `apps/<app>/.env`);
+- `infra/scripts/quadlet-sync.sh` copies the repo's unit files into
+  `~/.config/containers/systemd/` (override with `QUADLET_DIR`) after
+  validating all of them with the Quadlet generator, shows the diff and asks
+  before writing. `--check` only reports drift; `--app <name>` and `--core`
+  narrow it down. A full sync removes the files it installed earlier and
+  that left the repo, and never touches files it didn't install.
+
+The lifecycle scripts, `backup.sh`, `restore.sh` and `restore-all.sh` work
+in both modes through `infra/scripts/lib-runtime.sh`, which reads
+`DEPLOY_MODE` from `infra/.env`. Unit files carry the instance's absolute
+path, so a disaster recovery in quadlet mode has to restore to the same
+path.
+
 ### Refreshing an existing instance: `--update-core`
 
 Re-run `install.sh` with `--update-core` against an already-generated
 instance directory to resync `CLAUDE.md`, `infra/scripts/` and
 `infra/templates/app-scripts/` from this tool repo. It never touches that
 server's `STATE.md`, `HISTORY.md`, `infra/core-compose.yml`,
-`infra/traefik/traefik.yml`, `infra/.env`, or `apps/`.
+`infra/quadlet/`, `infra/env/`, `infra/traefik/traefik.yml`, `infra/.env`,
+or `apps/`.
 
 ```
 ./install.sh --target-dir <path> --runtime podman|docker --update-core --non-interactive
@@ -103,6 +135,9 @@ bash tests/validate.sh
 ```
 
 Syntax-checks every shell script and validates every compose/YAML file
-(including the `.tmpl` templates) in this repository. `tests/test-install-e2e.sh`
+(including the `.tmpl` templates) in this repository, and runs the Quadlet
+templates through Podman's Quadlet generator. `tests/test-install-e2e.sh`
 additionally exercises `install.sh` end to end against a disposable temporary
-directory.
+directory, and `tests/test-quadlet-e2e.sh` does the same for quadlet mode,
+`quadlet-sync.sh` and the app scripts, with `systemctl` and `podman` stubbed
+out.

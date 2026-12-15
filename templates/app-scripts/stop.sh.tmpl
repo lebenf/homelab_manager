@@ -2,8 +2,8 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-[ -f "$SCRIPT_DIR/../../../infra/.env" ] && set -a && source "$SCRIPT_DIR/../../../infra/.env" && set +a
-ENGINE="${CONTAINER_ENGINE:-podman}"
-COMPOSE_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/docker-compose.yml"
+APP_NAME="$(basename "$(cd "$SCRIPT_DIR/.." && pwd)")"
+# shellcheck source=/dev/null
+source "$SCRIPT_DIR/../../../infra/scripts/lib-runtime.sh"
 
-"$ENGINE" compose -f "$COMPOSE_FILE" stop
+app_stop "$APP_NAME"
