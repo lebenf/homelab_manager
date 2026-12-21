@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Resolve container engine using the WORKFLOW.md sourcing convention
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-[ -f "$SCRIPT_DIR/../.env" ] && set -a && source "$SCRIPT_DIR/../.env" && set +a
-ENGINE="${CONTAINER_ENGINE:-podman}"
+# shellcheck source=lib-runtime.sh
+source "$SCRIPT_DIR/lib-runtime.sh"
 
 # Parse arguments
 APP_NAME=""
@@ -58,10 +57,9 @@ run_restic_backup() {
 # Process each app
 for app_dir in "${APP_DIRS[@]}"; do
     app_name=$(basename "$app_dir")
-    compose_file="$app_dir/docker-compose.yml"
 
     # Skip if backup is disabled
-    if grep -q "homelab.backup=false" "$compose_file" 2>/dev/null; then
+    if app_has_label "$app_name" "homelab.backup=false"; then
         echo "Skipping $app_name (backup disabled)"
         continue
     fi
@@ -78,9 +76,8 @@ for app_dir in "${APP_DIRS[@]}"; do
     # homelab.backup-volume=false are skipped entirely (e.g. scratch/
     # rebuildable caches); homelab.backup-exclude=<path[,path...]> skips
     # specific rebuildable subpaths within an otherwise-backed-up volume.
-    while IFS=$'\t' read -r vol_name exclude_paths; do
+    while IFS=$'\t' read -r vol_name real_vol exclude_paths; do
         [[ -z "$vol_name" ]] && continue
-        real_vol="${app_name}_${vol_name}"
         if ! "$ENGINE" volume exists "$real_vol" 2>/dev/null; then
             continue
         fi
@@ -94,7 +91,7 @@ for app_dir in "${APP_DIRS[@]}"; do
             done
         fi
         tar -czf "infra/backup-staging/${app_name}__${vol_name}.tar.gz" "${tar_args[@]}" -C "$mountpoint" .
-    done < <(python3 "$SCRIPT_DIR/list-backup-volumes.py" "$compose_file")
+    done < <(app_volumes "$app_name")
 
     # Run restic backup
     echo "Backing up $app_name..."

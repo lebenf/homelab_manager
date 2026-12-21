@@ -13,6 +13,7 @@ set -euo pipefail
 #   - RESTIC_REPOSITORY/RESTIC_PASSWORD already known to the operator and
 #     exported in the environment
 
+TOOL_REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TARGET_DIR=""
 ENGINE="${CONTAINER_ENGINE:-podman}"
 ASSUME_YES=0
@@ -100,14 +101,23 @@ chmod +x "$TARGET_DIR"/infra/scripts/* "$TARGET_DIR"/infra/templates/app-scripts
 mkdir -p "$TARGET_DIR/apps"
 
 cd "$TARGET_DIR"
-# infra/.env is now in place - it carries the real CONTAINER_ENGINE/secrets
-# for this instance, and every script sources it the same way from here on.
-[ -f infra/.env ] && set -a && source infra/.env && set +a
-ENGINE="${CONTAINER_ENGINE:-$ENGINE}"
+TARGET_DIR="$(pwd)"
+# infra/.env is now in place - it carries the real CONTAINER_ENGINE,
+# DEPLOY_MODE and secrets for this instance. The runtime library comes from
+# the restored instance; an instance backed up before it existed gets this
+# tool repo's copy (such an instance can only be in compose mode).
+export CONTAINER_ENGINE="${CONTAINER_ENGINE:-$ENGINE}"
+if [ -f infra/scripts/lib-runtime.sh ]; then
+    # shellcheck source=/dev/null
+    source infra/scripts/lib-runtime.sh
+else
+    HOMELAB_ROOT="$TARGET_DIR"
+    # shellcheck source=scripts/lib-runtime.sh
+    source "$TOOL_REPO_DIR/scripts/lib-runtime.sh"
+fi
 
-echo "Avvio dello stack core (postgres, redis, traefik)..."
-CORE_COMPOSE_FILE="$(pwd)/infra/core-compose.yml"
-"$ENGINE" compose -f "$CORE_COMPOSE_FILE" up -d
+echo "Avvio dello stack core ($DEPLOY_MODE)..."
+core_up
 
 echo "Attendo che Postgres sia pronto..."
 READY=0
@@ -145,8 +155,8 @@ while IFS= read -r app_name; do
     echo "=== $app_name ==="
     mkdir -p "apps/$app_name"
 
-    # Pre-seed just enough (docker-compose.yml + .needs-db marker) so
-    # restore.sh can read homelab.restore=false / the volume list exactly
+    # Pre-seed just enough (docker-compose.yml or quadlet/, + .needs-db
+    # marker) so restore.sh can read homelab.restore=false / the volume list exactly
     # like it would on a normal same-machine restore, before it does the
     # full restore of the app itself.
     app_snapshot=$(restic snapshots --tag "app:$app_name" --latest 1 --json | python3 -c '
@@ -160,11 +170,11 @@ print(data[0]["short_id"] if data else "")
         continue
     fi
     restic restore "$app_snapshot:/apps/$app_name" --target "apps/$app_name" \
-        --include docker-compose.yml --include .needs-db >/dev/null
+        --include docker-compose.yml --include quadlet --include .needs-db >/dev/null
 
     if ./infra/scripts/restore.sh --app "$app_name" --yes; then
         RESTORED+=("$app_name")
-    elif grep -q "homelab.restore=false" "apps/$app_name/docker-compose.yml" 2>/dev/null; then
+    elif app_has_label "$app_name" "homelab.restore=false"; then
         SKIPPED+=("$app_name (homelab.restore=false, vedi STATE.md)")
     else
         FAILED+=("$app_name")

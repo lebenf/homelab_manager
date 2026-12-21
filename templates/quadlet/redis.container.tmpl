@@ -1,0 +1,14 @@
+[Unit]
+Description=Redis (homelab core)
+
+[Container]
+Image=docker.io/library/redis:7-alpine
+ContainerName=redis
+Network=__NETWORK_NAME__.network
+Volume=redis-data.volume:/data
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

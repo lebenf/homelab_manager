@@ -2,9 +2,9 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-[ -f "$SCRIPT_DIR/../../../infra/.env" ] && set -a && source "$SCRIPT_DIR/../../../infra/.env" && set +a
-ENGINE="${CONTAINER_ENGINE:-podman}"
-COMPOSE_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/docker-compose.yml"
+APP_NAME="$(basename "$(cd "$SCRIPT_DIR/.." && pwd)")"
+# shellcheck source=/dev/null
+source "$SCRIPT_DIR/../../../infra/scripts/lib-runtime.sh"
 
 # Parse flags
 YES=false
@@ -37,9 +37,12 @@ if [[ "$YES" != "true" ]]; then
 fi
 
 # Stop and remove containers
-"$ENGINE" compose -f "$COMPOSE_FILE" down
+app_down "$APP_NAME"
 
 # Remove volumes if --with-data is given
 if [[ "$WITH_DATA" == "true" ]]; then
-  "$ENGINE" compose -f "$COMPOSE_FILE" down -v
+  app_remove_volumes "$APP_NAME"
 fi
+
+# quadlet: take the unit files out, or the app comes back at the next boot
+app_uninstall "$APP_NAME"
